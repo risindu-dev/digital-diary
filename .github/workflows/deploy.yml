@@ -1,5 +1,6 @@
 # Continuous delivery to Vercel, driven by CI results:
 #   - CI green on a pull request  → preview deployment, URL posted to the run summary
+#     (only for branches in this repository: fork code never runs with the deploy secrets)
 #   - CI green on main            → database migrations, then production deployment, then a health check
 # Vercel's own Git auto-deploy is turned off in vercel.json so this is the only path to production.
 name: Deploy
@@ -30,7 +31,8 @@ jobs:
     if: >-
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'pull_request') ||
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
       (github.event_name == 'workflow_dispatch' && inputs.target == 'preview')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -41,10 +43,10 @@ jobs:
       # Secrets can't be tested in `if:` directly; expose "is it set" as a flag.
       HAS_PREVIEW_DB: ${{ secrets.PREVIEW_DATABASE_URL != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -82,10 +84,10 @@ jobs:
       name: production
       url: ${{ steps.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
