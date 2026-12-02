@@ -1,0 +1,126 @@
+# Continuous integration: runs on every push and pull request.
+# A green run on `main` is what triggers the production deploy (deploy.yml).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  quality:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+
+  database:
+    name: Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: diary
+          POSTGRES_PASSWORD: diary
+          POSTGRES_DB: diary
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U diary"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://diary:diary@localhost:5432/diary
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Migration files are consistent
+        run: npm run db:check
+      - name: Schema has no un-generated changes
+        run: |
+          npm run db:generate -- --name ci_check
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "::error::src/lib/db/schema.ts changed without a migration. Run 'npm run db:generate' and commit the result."
+            git status --porcelain drizzle
+            exit 1
+          fi
+      - name: Migrations apply to an empty database
+        run: npm run db:migrate
+
+  build:
+    name: Build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [quality, database]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: diary
+          POSTGRES_PASSWORD: diary
+          POSTGRES_DB: diary
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U diary"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://diary:diary@localhost:5432/diary
+      APP_PASSWORD: ci-password-not-secret
+      AUTH_SECRET: ci-secret-0123456789abcdef0123456789abcdef
+      MAIL_DRY_RUN: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+          restore-keys: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - run: npm run build
+      - run: npm run db:migrate
+      - name: Smoke test
+        run: |
+          npm run start -- -p 3000 > server.log 2>&1 &
+          for _ in $(seq 1 30); do curl -fs http://localhost:3000/api/health && break; sleep 1; done
+          echo
+          curl -fs http://localhost:3000/api/health | grep -q '"database":"ok"'
+          # Signed-out visitors are sent to the login page; the API refuses them.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)" = "307"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/login)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/invoices/1/pdf)" = "401"
+      - name: Server log
+        if: failure()
+        run: cat server.log || true

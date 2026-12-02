@@ -1,0 +1,120 @@
+# Continuous delivery to Vercel, driven by CI results:
+#   - CI green on a pull request  → preview deployment, URL posted to the run summary
+#   - CI green on main            → database migrations, then production deployment, then a health check
+# Vercel's own Git auto-deploy is turned off in vercel.json so this is the only path to production.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy the current main branch
+        type: choice
+        options: [production, preview]
+        default: production
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  preview:
+    name: Preview
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      # Secrets can't be tested in `if:` directly; expose "is it set" as a flag.
+      HAS_PREVIEW_DB: ${{ secrets.PREVIEW_DATABASE_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Migrate preview database
+        if: env.HAS_PREVIEW_DB == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+        run: npm run db:migrate
+      - run: npm install --global vercel@latest
+      - run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+      - id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Preview deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Production
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Never run two production deploys (or migrations) at once; queue instead of cancelling.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Migrations run before the new code goes live. Keep them backward compatible
+      # (add columns, don't drop/rename in the same release) so the old version keeps working
+      # during the switch-over and a rollback stays safe. See docs/DEPLOYMENT.md.
+      - name: Migrate production database
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::PRODUCTION_DATABASE_URL secret is not set"; exit 1; fi
+          npm run db:migrate
+      - run: npm install --global vercel@latest
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Production deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Health check
+        env:
+          HEALTH_URL: ${{ vars.PRODUCTION_URL || steps.deploy.outputs.url }}
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -fs "$HEALTH_URL/api/health" | grep -q '"database":"ok"'; then echo "Healthy"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::$HEALTH_URL/api/health did not report a healthy database. Roll back with 'vercel rollback' (see docs/DEPLOYMENT.md)."
+          exit 1

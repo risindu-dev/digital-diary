@@ -1,26 +1,153 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Digital Diary — "work notebook" design tokens.
+ * Cool paper, navy ink, and one highlighter yellow reserved for what is live
+ * or primary: the running timer, today, the main action, the invoice total.
+ */
+@theme {
+  --color-paper: #edf0f4;
+  --color-paper-deep: #e1e6ed;
+  --color-surface: #ffffff;
+  --color-ink: #18243a;
+  --color-ink-soft: #5b6778;
+  --color-ink-faint: #8a94a3;
+  --color-rule: #d5dbe3;
+  --color-highlight: #f5d547;
+  --color-highlight-soft: #fbf0b3;
+  --color-teal: #1f7a74;
+  --color-teal-soft: #dcefed;
+  --color-danger: #b42318;
+  --color-danger-soft: #fde8e6;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-panel: 14px;
+  --radius-control: 8px;
+
+  --shadow-lift: 0 1px 0 rgb(24 36 58 / 0.04), 0 8px 24px -12px rgb(24 36 58 / 0.18);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-highlight);
+    color: var(--color-ink);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* Numbers that should line up in columns */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The highlighter stroke: a marker swipe behind text, used sparingly. */
+  .marker {
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.2em,
+      var(--color-highlight) 0.25em,
+      var(--color-highlight) calc(100% - 0.2em),
+      transparent calc(100% - 0.15em)
+    );
+    background-size: 100% 0.55em;
+    background-position: 0 88%;
+    background-repeat: no-repeat;
+    padding-inline: 0.1em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  .field-input {
+    width: 100%;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-rule);
+    background: var(--color-surface);
+    padding: 0.55rem 0.75rem;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--color-ink);
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .field-input::placeholder {
+    color: var(--color-ink-faint);
+  }
+  .field-input:hover {
+    border-color: #b9c2ce;
+  }
+  .field-input:focus {
+    outline: none;
+    border-color: var(--color-ink);
+    box-shadow: 0 0 0 3px rgb(245 213 71 / 0.55);
+  }
+  .field-input[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+  .field-input:disabled {
+    background: var(--color-paper);
+    color: var(--color-ink-soft);
+  }
+}
+
+/* The running timer's pulse: the one ambient animation in the app. */
+@keyframes live-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+.live-dot {
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
