@@ -15,6 +15,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Development only. The dev server trusts "localhost" but not 127.0.0.1;
+  // opened at http://127.0.0.1:3000 its live-reload connection is refused and
+  // the page never becomes interactive (buttons render but do nothing).
+  allowedDevOrigins: ["127.0.0.1"],
   turbopack: {
     rules: {
       "*.css": {

@@ -85,9 +85,10 @@ More detail: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Troubleshooting
 
-| Symptom                                 | Fix                                                                                            |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| "Invalid environment configuration"     | A variable in `.env.local` is missing or too short; the message names it.                      |
-| Pages show "This page couldn't load"    | Postgres isn't running (`npm run db:up`) or migrations weren't applied (`npm run db:migrate`). |
-| "Today" shows the wrong date            | Set your time zone in Settings.                                                                |
-| `port is already allocated` from Docker | Another service uses 5433. Change the port mapping and `DATABASE_URL`.                         |
+| Symptom                                 | Fix                                                                                                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Invalid environment configuration"     | A variable in `.env.local` is missing or too short; the message names it.                                                                                               |
+| Pages show "This page couldn't load"    | Postgres isn't running (`npm run db:up`) or migrations weren't applied (`npm run db:migrate`).                                                                          |
+| "Today" shows the wrong date            | Set your time zone in Settings.                                                                                                                                         |
+| `port is already allocated` from Docker | Another service uses 5433. Change the port mapping and `DATABASE_URL`.                                                                                                  |
+| Buttons show but do nothing (dev only)  | You opened a host the dev server doesn't trust. Use `http://localhost:3000`, or add the host to `allowedDevOrigins` in `next.config.ts` (`127.0.0.1` is already there). |
