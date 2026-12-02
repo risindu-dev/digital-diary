@@ -16,7 +16,7 @@ The **Today** page shows the date, the hours logged so far, and a strip where ea
 - **Log work**: for work done without the timer. Enter the time spent as `1h 30m`, `1.5`, `90m` or `1:30`, or switch to start and end times.
 - **Billable**: untick it for work you don't charge for. It still counts toward your hours but stays off the invoice.
 - **Notes** are private and never appear on the invoice.
-- Hover an entry to **edit** or **delete** it.
+- Each entry has **Edit** and **Delete** buttons. Delete asks you to confirm first.
 
 To fill in a past day, use the arrows next to the date, or open **Diary** and click the day.
 

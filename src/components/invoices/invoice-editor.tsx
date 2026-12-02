@@ -19,6 +19,7 @@ import { pdfFileName, templateValuesOf, totalsOf, type InvoiceDraft } from "@/li
 import { centsToInput, formatMoney, parseMoney } from "@/lib/money";
 import { formatHoursDecimal, parseDuration } from "@/lib/time";
 import { FormStatus } from "../form-status";
+import { InlineConfirm } from "../inline-confirm";
 import { Button, buttonClass, cx, describedBy, Field, Panel } from "../ui";
 import { EmailPreview, InvoicePreview } from "./invoice-preview";
 import { StatusBadge } from "./status-badge";
@@ -201,6 +202,7 @@ export function InvoiceEditor({
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<"invoice" | "email">("invoice");
   const [confirming, setConfirming] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const locked = status !== "draft";
   const dirty = !locked && JSON.stringify(draft) !== saved;
@@ -641,18 +643,26 @@ export function InvoiceEditor({
           </Section>
 
           {status !== "sent" ? (
-            <div>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  if (confirm(`Delete ${draft.number}? This can't be undone.`)) run(() => deleteInvoice(id));
-                }}
-              >
-                <Trash2 className="size-4" aria-hidden />
-                Delete invoice
-              </Button>
-            </div>
+            confirmingDelete ? (
+              <InlineConfirm
+                message={
+                  <>
+                    Delete <span className="font-semibold">{draft.number}</span>? This can&apos;t be undone.
+                  </>
+                }
+                confirmLabel="Delete invoice"
+                pending={pending}
+                onCancel={() => setConfirmingDelete(false)}
+                onConfirm={() => run(() => deleteInvoice(id))}
+              />
+            ) : (
+              <div>
+                <Button variant="danger" size="sm" disabled={pending} onClick={() => setConfirmingDelete(true)}>
+                  <Trash2 className="size-4" aria-hidden />
+                  Delete invoice
+                </Button>
+              </div>
+            )
           ) : null}
         </fieldset>
 

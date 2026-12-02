@@ -6,6 +6,7 @@ import { discardTimer, startTimer, stopTimer } from "@/app/actions/entries";
 import type { ActionResult } from "@/lib/action-result";
 import type { Category } from "@/lib/db/schema";
 import { FormStatus } from "../form-status";
+import { InlineConfirm } from "../inline-confirm";
 import { useFormAction } from "../use-form-action";
 import { Button, describedBy, Swatch } from "../ui";
 
@@ -40,6 +41,7 @@ function useElapsed(startedAt: string) {
 function Running({ timer, onResult }: { timer: RunningTimer; onResult: (r: ActionResult) => void }) {
   const elapsed = useElapsed(timer.startedAt);
   const [pending, startTransition] = useTransition();
+  const [asking, setAsking] = useState(false);
 
   return (
     <div className="rounded-[var(--radius-panel)] bg-highlight p-5 sm:p-6 text-ink shadow-[0_1px_0_#c9a812]">
@@ -71,17 +73,24 @@ function Running({ timer, onResult }: { timer: RunningTimer; onResult: (r: Actio
         <Button
           variant="ghost"
           className="hover:bg-[#f0cc2e]"
-          disabled={pending}
-          onClick={() => {
-            if (confirm("Discard this timer? The time won't be logged.")) {
-              startTransition(async () => onResult(await discardTimer()));
-            }
-          }}
+          disabled={pending || asking}
+          onClick={() => setAsking(true)}
         >
           <Trash2 className="size-4" aria-hidden />
           Discard
         </Button>
       </div>
+      {asking ? (
+        <InlineConfirm
+          className="mt-4"
+          message="Discard this timer? The time won't be logged."
+          confirmLabel="Discard timer"
+          cancelLabel="Keep running"
+          pending={pending}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => startTransition(async () => onResult(await discardTimer()))}
+        />
+      ) : null}
     </div>
   );
 }

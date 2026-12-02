@@ -8,6 +8,7 @@ import type { Category } from "@/lib/db/schema";
 import { centsToInput, formatMoney } from "@/lib/money";
 import { CATEGORY_COLORS } from "@/lib/palette";
 import { FormStatus } from "../form-status";
+import { InlineConfirm } from "../inline-confirm";
 import { useFormAction } from "../use-form-action";
 import { Button, cx, describedBy, Field, Panel } from "../ui";
 
@@ -133,6 +134,7 @@ export function CategoryManager({
   currency: string;
 }) {
   const [editing, setEditing] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<ActionResult | null>(null);
   const run = (fn: () => Promise<ActionResult>) => startTransition(async () => setResult(await fn()));
@@ -212,9 +214,7 @@ export function CategoryManager({
                 size="sm"
                 aria-label={`Delete ${c.name}`}
                 disabled={pending}
-                onClick={() => {
-                  if (confirm(`Delete the ${c.name} category?`)) run(() => deleteCategory(c.id));
-                }}
+                onClick={() => setConfirming(c.id)}
               >
                 <Trash2 className="size-4" aria-hidden />
               </Button>
@@ -222,6 +222,25 @@ export function CategoryManager({
           </div>
         </div>
       )}
+      {confirming === c.id && editing !== c.id ? (
+        <InlineConfirm
+          className="mt-3"
+          message={
+            <>
+              Delete the <span className="font-semibold">{c.name}</span> category?
+            </>
+          }
+          confirmLabel="Delete category"
+          pending={pending}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() =>
+            startTransition(async () => {
+              setResult(await deleteCategory(c.id));
+              setConfirming(null);
+            })
+          }
+        />
+      ) : null}
     </li>
   );
 
